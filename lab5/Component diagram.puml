@@ -1,0 +1,156 @@
+@startuml ComponentDiagram
+skinparam componentStyle uml2
+skinparam linetype ortho
+skinparam nodesep 55
+skinparam ranksep 65
+
+actor "Користувач" as User
+
+component "Email/Push" as ExternalEmail <<external>>
+interface "Email/Push API" as EmailAPI
+
+package "Supply System" {
+    
+    package "Web Client" {
+        database "Local Storage" as LocalStorage
+        component "Supplies Page" as SuppliesPage
+        component "Account Page" as AccountPage
+
+        LocalStorage -[hidden]right- SuppliesPage
+        SuppliesPage -[hidden]right- AccountPage
+    }
+
+    interface "WS event\n(user notification)" as WSEvent
+    interface "Rest API" as RestAPI
+
+    WSEvent -[hidden]right- RestAPI
+
+    package "Backend" {
+        portin "HTTP in" as HTTPIn
+        portout "WS out" as WSOut
+        portout "Email/Push out" as EmailOut
+        portout "SQL out" as SQLOut
+
+        component "Router" as Router
+
+        package "API" {
+            component "Supply Controller" as SupplyCtrl
+            component "Stock Controller" as StockCtrl
+            component "Auth Middleware" as AuthMid
+            component "Auth Controller" as AuthCtrl
+            component "Reference Data Controller" as RefCtrl
+
+            SupplyCtrl -[hidden]right- StockCtrl
+            StockCtrl -[hidden]right- AuthMid
+            AuthMid -[hidden]right- AuthCtrl
+            AuthCtrl -[hidden]right- RefCtrl
+        }
+
+        package "Services" {
+            component "Notification Service" as NotifSvc
+            component "Supply Service" as SupplySvc
+            component "Stock Service" as StockSvc
+            component "Auth Service" as AuthSvc
+            component "Reference Data Service" as RefSvc
+
+            NotifSvc -[hidden]right- SupplySvc
+            SupplySvc -[hidden]right- StockSvc
+            StockSvc -[hidden]right- AuthSvc
+            AuthSvc -[hidden]right- RefSvc
+        }
+
+        package "Data Access" {
+            component "Location Repository" as LocRepo
+            component "Supply Repository" as SupplyRepo
+            component "Product Repository" as ProdRepo
+            component "Supplier Repository" as SupplierRepo
+            component "Stock Repository" as StockRepo
+            component "User Repository" as UserRepo
+
+            LocRepo -[hidden]right- SupplyRepo
+            SupplyRepo -[hidden]right- ProdRepo
+            ProdRepo -[hidden]right- SupplierRepo
+            SupplierRepo -[hidden]right- StockRepo
+            StockRepo -[hidden]right- UserRepo
+        }
+
+        HTTPIn -[hidden]down-> Router
+        Router -[hidden]down-> API
+        API -[hidden]down-> Services
+        Services -[hidden]down-> "Data Access"
+        "Data Access" -[hidden]down-> SQLOut
+    }
+
+    interface "SQL" as SQLInterface
+    database "Supply DB" as SupplyDB
+}
+
+' Центрування Web Client та інтерфейсів
+User -[hidden]down-> "Web Client"
+"Web Client" -[hidden]down-> RestAPI
+RestAPI -[hidden]down-> HTTPIn
+SQLOut -[hidden]down-> SQLInterface
+SQLInterface -[hidden]down-> SupplyDB
+
+' Користувач -> Web Client
+User --> SuppliesPage
+User --> AccountPage
+
+' Внутрішня взаємодія Web Client
+SuppliesPage -left-> LocalStorage
+
+' Web Client -> Інтерфейси
+SuppliesPage --( RestAPI
+AccountPage --( RestAPI
+SuppliesPage --( WSEvent
+
+' Інтерфейси <-> Порти Backend
+RestAPI -- HTTPIn
+WSEvent -- WSOut
+EmailOut -left-( EmailAPI
+EmailAPI -left- ExternalEmail
+SQLOut --( SQLInterface
+SQLInterface -- SupplyDB
+
+' Маршрутизація API
+HTTPIn --> Router
+Router ..> SupplyCtrl
+Router ..> StockCtrl
+Router ..> AuthMid
+Router ..> AuthCtrl
+Router ..> RefCtrl
+
+' Контролери -> Сервіси
+SupplyCtrl ..> SupplySvc
+StockCtrl ..> StockSvc
+AuthMid ..> AuthSvc
+AuthCtrl ..> AuthSvc
+RefCtrl ..> RefSvc
+
+' Внутрішні залежності сервісів та вихідні порти
+SupplySvc .left.> NotifSvc
+SupplySvc .right.> StockSvc
+NotifSvc --> WSOut
+NotifSvc --> EmailOut
+
+' Сервіси -> Репозиторії
+SupplySvc ..> LocRepo
+SupplySvc ..> SupplyRepo
+SupplySvc ..> ProdRepo
+SupplySvc ..> SupplierRepo
+StockSvc ..> StockRepo
+AuthSvc ..> UserRepo
+RefSvc ..> LocRepo
+RefSvc ..> ProdRepo
+RefSvc ..> SupplierRepo
+RefSvc ..> UserRepo
+
+' Репозиторії -> SQL порт
+LocRepo --> SQLOut
+SupplyRepo --> SQLOut
+ProdRepo --> SQLOut
+SupplierRepo --> SQLOut
+StockRepo --> SQLOut
+UserRepo --> SQLOut
+
+@enduml
